@@ -293,7 +293,7 @@ fun EditScreen(ui: Ui, id: Long, quadrant: Int, day: Long) {
         "deadline" -> {
             val cur = t.deadline?.let { millisToLdt(it) }
             DateDialog(cur?.toLocalDate() ?: t.endDate, { if (dialog == "deadline") dialog = null },
-                extra = if (t.deadline != null) ({ TextButton(onClick = { d = t.copy(deadline = null); dialog = null }) { Text("Remove") } }) else null
+                onRemove = if (t.deadline != null) ({ d = t.copy(deadline = null) }) else null
             ) { day ->
                 val time = cur?.toLocalTime() ?: t.time ?: LocalTime.of(17, 0)
                 d = t.copy(deadline = day.atTime(time).toMillis())

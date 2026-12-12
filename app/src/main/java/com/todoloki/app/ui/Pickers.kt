@@ -18,7 +18,7 @@ private const val DAY_MS = 86_400_000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateDialog(initial: LocalDate?, onDismiss: () -> Unit, extra: (@Composable () -> Unit)? = null, onPick: (LocalDate) -> Unit) {
+fun DateDialog(initial: LocalDate?, onDismiss: () -> Unit, onRemove: (() -> Unit)? = null, onPick: (LocalDate) -> Unit) {
     val st = rememberDatePickerState(initialSelectedDateMillis = (initial ?: LocalDate.now()).toEpochDay() * DAY_MS)
     DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -28,7 +28,10 @@ fun DateDialog(initial: LocalDate?, onDismiss: () -> Unit, extra: (@Composable (
                 onDismiss()
             }) { Text("OK") }
         },
-        dismissButton = { extra?.invoke() ?: TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            if (onRemove != null) TextButton(onClick = { onRemove(); onDismiss() }) { Text("Remove") }
+            else TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
     ) { DatePicker(st) }
 }
 

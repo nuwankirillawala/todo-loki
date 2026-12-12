@@ -272,7 +272,7 @@ private fun ThemeCard(title: String, sub: String, selected: Boolean, modifier: M
         modifier.clip(shape).background(if (selected) p.accentSoft else p.surface)
             .border(if (selected) 2.dp else 1.dp, if (selected) p.accent else p.line, shape).clickable(onClick = onClick).padding(14.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             colors.forEach { Box(Modifier.size(22.dp).clip(CircleShape).background(it).border(1.dp, p.line, CircleShape)) }
         }
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text, modifier = Modifier.padding(top = 10.dp))
