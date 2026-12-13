@@ -74,17 +74,28 @@ import java.time.LocalDateTime
 
 private enum class Sort(val label: String) { SMART("Smart"), DATE("Plan date"), DEADLINE("Deadline"), PRIORITY("Priority"), QUADRANT("Quadrant"), TITLE("Title"), NEWEST("Newest") }
 
+/** Eisenhower views shown as tabs at the top of All tasks. */
+enum class TaskView(val label: String, val quadrant: Quadrant?, val note: String, val test: (Task) -> Boolean) {
+    ALL("All", null, "", { true }),
+    URGENT("Urgent", null, "Do first + Delegate: tasks that need attention soon", { it.urgent }),
+    IMPORTANT("Important", null, "Do first + Schedule: tasks that move your goals", { it.important }),
+    DO_FIRST("Do first", Quadrant.DO_FIRST, "Urgent and important: do these now", { it.quadrant == Quadrant.DO_FIRST }),
+    SCHEDULE("Schedule", Quadrant.SCHEDULE, "Important, not urgent: plan a time for these", { it.quadrant == Quadrant.SCHEDULE }),
+    DELEGATE("Delegate", Quadrant.DELEGATE, "Urgent, not important: hand off or keep short", { it.quadrant == Quadrant.DELEGATE }),
+    ELIMINATE("Eliminate", Quadrant.ELIMINATE, "Neither: drop these or do them last", { it.quadrant == Quadrant.ELIMINATE });
+}
+
 private val activeStatuses = setOf(Shown.OPEN, Shown.IN_PROGRESS, Shown.DUE, Shown.LATE)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AllTasksScreen(ui: Ui) {
+fun AllTasksScreen(ui: Ui, initialView: String? = null) {
     val p = LocalPalette.current
     val all by ui.vm.tasks.collectAsState()
     val labels by ui.vm.labels.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var statuses by remember { mutableStateOf(activeStatuses) }
-    var quads by remember { mutableStateOf(emptySet<Quadrant>()) }
+    var view by rememberSaveable(initialView) { mutableStateOf(TaskView.entries.firstOrNull { it.name == initialView } ?: TaskView.ALL) }
     var prios by remember { mutableStateOf(emptySet<Int>()) }
     var labelSel by remember { mutableStateOf(emptySet<Long>()) }
     var from by remember { mutableStateOf<Long?>(null) }
@@ -96,14 +107,14 @@ fun AllTasksScreen(ui: Ui) {
     val now = LocalDateTime.now()
     val today = now.toLocalDate()
     val q = query.trim().lowercase()
-    val list = (all ?: emptyList()).filter { t ->
+    val base = (all ?: emptyList()).filter { t ->
         (q.isEmpty() || t.title.lowercase().contains(q) || t.description.lowercase().contains(q) || t.notes.lowercase().contains(q)) &&
             shownStatus(t, now) in statuses &&
-            (quads.isEmpty() || t.quadrant in quads) &&
             (prios.isEmpty() || t.priority in prios) &&
             (labelSel.isEmpty() || t.labelIdList.any { it in labelSel }) &&
             (from == null || t.planEnd >= from!!) && (to == null || t.planStart <= to!!)
     }
+    val list = base.filter(view.test)
     val sorted = when (sort) {
         Sort.SMART, Sort.DATE -> list.sortedWith(compareBy<Task>({ it.planStart }).then(taskOrder))
         Sort.DEADLINE -> list.sortedWith(compareBy<Task>({ it.deadline ?: Long.MAX_VALUE }).then(taskOrder))
@@ -115,7 +126,26 @@ fun AllTasksScreen(ui: Ui) {
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp)) {
-            item { ScreenTitle("All tasks", "${list.size} shown") }
+            item { ScreenTitle(if (view == TaskView.ALL) "All tasks" else view.label, "${list.size} shown") }
+            item {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TaskView.entries.forEach { v ->
+                        ViewTab(v, base.count(v.test), v == view) { view = v }
+                    }
+                }
+            }
+            if (view.note.isNotEmpty()) item {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(12.dp)).background(p.surface).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    view.quadrant?.let { QuadMark(it, 12.dp); Spacer(Modifier.width(10.dp)) }
+                    Text(view.note, fontSize = 13.sp, color = p.muted)
+                }
+            }
             item {
                 Row(
                     Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(p.surface).padding(horizontal = 14.dp),
@@ -133,14 +163,13 @@ fun AllTasksScreen(ui: Ui) {
             }
             item {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Chip("Sort: ${sort.label}", false, { sheet = "sort" }, icon = Icons.AutoMirrored.Rounded.Sort)
                     Chip(
                         when (statuses) { activeStatuses -> "Active"; Shown.entries.toSet() -> "Any status"; else -> statuses.joinToString(", ") { it.label } },
                         statuses != activeStatuses, { sheet = "status" })
-                    Chip(if (quads.isEmpty()) "Quadrant" else quads.joinToString(", ") { it.label }, quads.isNotEmpty(), { sheet = "quad" })
                     Chip(if (prios.isEmpty()) "Priority" else prios.sorted().joinToString(", ") { "P$it" }, prios.isNotEmpty(), { sheet = "prio" })
                     if (labels.isNotEmpty()) Chip(
                         if (labelSel.isEmpty()) "Label" else labels.filter { it.id in labelSel }.joinToString(", ") { it.name },
@@ -148,9 +177,9 @@ fun AllTasksScreen(ui: Ui) {
                     Chip(
                         if (from == null && to == null) "Dates" else "${from?.let { fmtDay(LocalDate.ofEpochDay(it)) } ?: "…"} – ${to?.let { fmtDay(LocalDate.ofEpochDay(it)) } ?: "…"}",
                         from != null || to != null, { rangeDialog = true })
-                    val anyFilter = statuses != activeStatuses || quads.isNotEmpty() || prios.isNotEmpty() || labelSel.isNotEmpty() || from != null || to != null
+                    val anyFilter = statuses != activeStatuses || prios.isNotEmpty() || labelSel.isNotEmpty() || from != null || to != null
                     if (anyFilter) Chip("Clear", false, {
-                        statuses = activeStatuses; quads = emptySet(); prios = emptySet(); labelSel = emptySet(); from = null; to = null
+                        statuses = activeStatuses; prios = emptySet(); labelSel = emptySet(); from = null; to = null
                     }, icon = Icons.Rounded.Close)
                 }
             }
@@ -179,7 +208,7 @@ fun AllTasksScreen(ui: Ui) {
             }
         }
         FloatingActionButton(
-            onClick = { ui.edit() }, containerColor = p.accent, contentColor = p.onAccent,
+            onClick = { ui.edit(quadrant = view.quadrant?.ordinal ?: if (view == TaskView.URGENT) Quadrant.DO_FIRST.ordinal else -1) }, containerColor = p.accent, contentColor = p.onAccent,
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
         ) { Icon(Icons.Rounded.Add, "New task") }
@@ -189,7 +218,7 @@ fun AllTasksScreen(ui: Ui) {
         ModalBottomSheet(onDismissRequest = { sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = if (p.isLoki) p.surface else p.bg) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 20.dp)) {
-                val title = mapOf("sort" to "Sort by", "status" to "Status", "quad" to "Quadrant", "prio" to "Priority", "label" to "Labels")[sheet]!!
+                val title = mapOf("sort" to "Sort by", "status" to "Status", "prio" to "Priority", "label" to "Labels")[sheet]!!
                 Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = p.text, modifier = Modifier.padding(bottom = 14.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (sheet) {
@@ -201,16 +230,6 @@ fun AllTasksScreen(ui: Ui) {
                                 val base = if (statuses == activeStatuses || statuses == Shown.entries.toSet()) emptySet() else statuses
                                 statuses = (if (s in base) base - s else base + s).ifEmpty { activeStatuses }
                             }) }
-                        }
-                        "quad" -> Quadrant.entries.forEach { qd ->
-                            Row(
-                                Modifier.clip(RoundedCornerShape(50)).background(if (qd in quads) p.accentSoft else p.surface)
-                                    .clickable { quads = if (qd in quads) quads - qd else quads + qd }.padding(horizontal = 14.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                QuadMark(qd, 11.dp); Spacer(Modifier.width(8.dp))
-                                Text(qd.label, color = p.text, fontSize = 13.sp, fontWeight = if (qd in quads) FontWeight.SemiBold else FontWeight.Medium)
-                            }
                         }
                         "prio" -> listOf(1 to "P1 · High", 2 to "P2 · Normal", 3 to "P3 · Low").forEach { (n, l) ->
                             Chip(l, n in prios, { prios = if (n in prios) prios - n else prios + n })
@@ -245,4 +264,20 @@ fun AllTasksScreen(ui: Ui) {
 
 private fun toggle(ui: Ui, t: Task) {
     if (t.isActive) ui.vm.complete(t.id) else ui.vm.setStatus(t.id, com.todoloki.app.data.Status.OPEN)
+}
+
+@Composable
+private fun ViewTab(v: TaskView, count: Int, selected: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.height(40.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (selected) p.accent else p.surface)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (v.quadrant != null) { QuadMark(v.quadrant, 10.dp); Spacer(Modifier.width(8.dp)) }
+        Text(v.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (selected) p.onAccent else p.text)
+        Spacer(Modifier.width(6.dp))
+        Text("$count", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (selected) p.onAccent.copy(alpha = .75f) else p.muted)
+    }
 }

@@ -82,6 +82,11 @@ class Ui(
         nav.navigate("edit?id=$id&q=$quadrant&day=$day")
     fun back() { nav.popBackStack() }
     fun settings() = nav.navigate("settings")
+    /** Opens All tasks on one Eisenhower view (e.g. "DO_FIRST", "URGENT"). */
+    fun showView(view: String) = nav.navigate("all?view=$view") {
+        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+    }
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
@@ -125,7 +130,7 @@ fun AppRoot(vm: AppViewModel, settings: Settings, openTask: Long?, onOpened: () 
     }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val isTab = tabs.any { it.route == route }
+    val isTab = tabs.any { route?.substringBefore("?") == it.route }
     val ime = WindowInsets.isImeVisible
 
     Box(Modifier.fillMaxSize().background(p.bg)) {
@@ -142,7 +147,9 @@ fun AppRoot(vm: AppViewModel, settings: Settings, openTask: Long?, onOpened: () 
         ) { pad ->
             NavHost(nav, startDestination = "today", modifier = Modifier.padding(pad)) {
                 composable("today") { TodayScreen(ui) }
-                composable("all") { AllTasksScreen(ui) }
+                composable("all?view={view}", arguments = listOf(navArgument("view") { type = NavType.StringType; nullable = true; defaultValue = null })) {
+                    AllTasksScreen(ui, it.arguments?.getString("view"))
+                }
                 composable("matrix") { MatrixScreen(ui) }
                 composable("done") { DoneScreen(ui) }
                 composable("settings") { SettingsScreen(ui) }
@@ -183,7 +190,7 @@ private fun BottomBar(route: String?, onSelect: (String) -> Unit) {
             horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { t ->
-                val sel = t.route == route
+                val sel = t.route == route?.substringBefore("?")
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onSelect(t.route) }.padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally

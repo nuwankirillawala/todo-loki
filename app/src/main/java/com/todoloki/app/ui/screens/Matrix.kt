@@ -60,7 +60,7 @@ fun MatrixScreen(ui: Ui) {
     val active = (all ?: emptyList()).filter { it.isActive }.sortedWith(taskOrder)
     val by = active.groupBy { it.quadrant }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        ScreenTitle("Matrix", "Long-press a task to move it", Modifier.padding(horizontal = 4.dp))
+        ScreenTitle("Matrix", "Tap a title to see its list · long-press a task to move it", Modifier.padding(horizontal = 4.dp))
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 6.dp)) {
             Text("Urgent", fontSize = 11.sp, color = LocalPalette.current.faint, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text("Not urgent", fontSize = 11.sp, color = LocalPalette.current.faint, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 10.dp))
@@ -86,11 +86,11 @@ private fun Cell(ui: Ui, q: Quadrant, tasks: List<Task>, modifier: Modifier) {
         modifier.fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(if (p.isLoki) p.surface else p.bg).background(tint)
             .border(1.dp, p.line, RoundedCornerShape(18.dp)).padding(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { ui.showView(q.name) }, verticalAlignment = Alignment.CenterVertically) {
             QuadMark(q, 12.dp)
             Spacer(Modifier.width(8.dp))
             Text(q.label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = p.text, modifier = Modifier.weight(1f), fontFamily = if (p.isLoki) p.titleFont else null)
-            Text("${tasks.size}", fontSize = 13.sp, color = p.muted, fontWeight = FontWeight.SemiBold)
+            Text("${tasks.size} ›", fontSize = 13.sp, color = p.muted, fontWeight = FontWeight.SemiBold)
         }
         Text(q.hint, fontSize = 11.sp, color = p.faint, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
